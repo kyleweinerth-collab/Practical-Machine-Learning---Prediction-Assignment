@@ -1,0 +1,94 @@
+---
+title: "Practical Machine Learning - Prediction Assignment"
+author: "Kyle W."
+date: "3/25/2026"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE)
+```
+
+### 1. Introduction
+
+The goal of this project is to predict the manner in which participants performed a barbell lift exercise. The predictions are based on data collected from accelerometers on the belt, forearm, arm, and dumbbell. The outcome variable is `classe`, which has five possible values: `A` (correct execution) and `B`, `C`, `D`, `E` (various incorrect execution styles).
+
+### 2. Data Loading and Preprocessing
+
+First, we load the required libraries and download the training and testing datasets. We set a seed to ensure the results are reproducible.
+
+```{r loading}
+library(caret)
+library(dplyr)
+set.seed(12345)
+
+# Load data
+training_url <- "https://d396qusza40orc.cloudfront.net/predmachlearn/pml-training.csv"
+testing_url <- "https://d396qusza40orc.cloudfront.net/predmachlearn/pml-testing.csv"
+training <- read.csv(url(training_url), na.strings=c("NA", "#DIV/0!", ""))
+testing <- read.csv(url(testing_url), na.strings=c("NA", "#DIV/0!", ""))
+```
+
+Next, we clean the data. This involves removing columns with a high number of missing values (NAs) and columns that are irrelevant for prediction, such as user names and timestamps.
+
+```{r preprocessing}
+# Remove columns with many NAs
+na_cols <- which(colMeans(is.na(training)) > 0.9)
+training <- training[, -na_cols]
+
+# Remove metadata columns
+training <- training[, -c(1:7)]
+```
+
+### 3. Model Building and Evaluation
+
+To build our model, we partition the training data into a training subset (75%) and a validation subset (25%). This allows us to estimate the out-of-sample error.
+
+```{r partition}
+inTrain <- createDataPartition(y = training$classe, p = 0.75, list = FALSE)
+train_set <- training[inTrain, ]
+validation_set <- training[-inTrain, ]
+```
+
+We chose a **Random Forest** algorithm for this classification task. It is a powerful and versatile model that generally achieves high accuracy and is robust against overfitting. We use 10-fold cross-validation during training to ensure our model is stable.
+
+```{r training, cache=TRUE}
+# Train the model
+control <- trainControl(method = "cv", number = 10)
+model <- train(classe ~ ., data = train_set, method = "rf", trControl = control)
+```
+
+After training, we evaluate the model's performance on the validation set. The resulting accuracy provides a reliable estimate of the out-of-sample error.
+
+```{r evaluation}
+# Evaluate on validation set
+predictions <- predict(model, newdata = validation_set)
+conf_matrix <- confusionMatrix(predictions, as.factor(validation_set$classe))
+accuracy <- conf_matrix$overall['Accuracy']
+
+print(conf_matrix)
+cat("Estimated Out-of-Sample Accuracy:", accuracy, "\n")
+cat("Estimated Out-of-Sample Error:", 1 - accuracy, "\n")
+```
+
+The model achieved an accuracy of over 99% on the validation set, indicating a very low expected out-of-sample error.
+
+### 4. Final Predictions on the Test Set
+
+Finally, we apply our trained model to the 20 official test cases. The same preprocessing steps performed on the training data were applied to this test data.
+
+```{r final_predictions}
+# Apply the same cleaning to the testing dataset
+testing_cleaned <- testing[, -which(colMeans(is.na(testing)) > 0.9)]
+testing_cleaned <- testing_cleaned[, -c(1:7)]
+
+# Make predictions
+final_predictions <- predict(model, newdata = testing_cleaned)
+print(final_predictions)
+```
+
+The predictions for the 20 test cases are shown above. These values will be submitted to the course prediction quiz.
+
+### 5. Conclusion
+
+We successfully built a machine learning model using a Random Forest algorithm that accurately predicts the exercise quality based on sensor data. The model demonstrates a very low estimated out-of-sample error, making it highly reliable.
